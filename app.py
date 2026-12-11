@@ -637,6 +637,52 @@ st.download_button(
     use_container_width=True,
 )
 
+# Resumo do mesmo recorte exibido no detalhamento da Visão Diária.
+st.subheader("Status SAP x Status Siaki")
+c_status_sap = localizar_coluna(
+    tabela_filtrada.columns,
+    ["Status SAP", "Status do SAP", "Status do pedido SAP", "Status pedido SAP",
+     "Situação SAP", "Descrição Status SAP", "Descrição do Status SAP", "Status_SAP"],
+    obrigatoria=False,
+)
+if tabela_filtrada.empty:
+    st.info("Nenhuma OV encontrada para os filtros selecionados.")
+elif c_status_sap is None:
+    st.warning(
+        'A coluna "Status SAP" não foi encontrada na base Parquet. '
+        'Inclua o campo com o status do SAP para exibir o cruzamento.'
+    )
+else:
+    c_doc_status = localizar_coluna(tabela_filtrada.columns, ["Doc. SD", "Documento SD", "OV"])
+    dados_status = tabela_filtrada[[c_doc_status, c_situacao_filtro, c_status_sap]].copy()
+    dados_status.columns = ["OV", "Situação (Siaki)", "Status SAP"]
+    for coluna_status in ["Situação (Siaki)", "Status SAP"]:
+        dados_status[coluna_status] = (
+            dados_status[coluna_status].astype("string").str.strip()
+            .replace("", pd.NA).fillna("Não informado")
+        )
+    resumo_status = (
+        dados_status.groupby(["Situação (Siaki)", "Status SAP"], sort=True, observed=True)["OV"]
+        .nunique()
+        .reset_index(name="Quantidade de OVs")
+    )
+    total_status = f'{dados_status["OV"].nunique():,}'.replace(",", ".")
+    st.caption(
+        f"**Total geral: {total_status} OVs únicas.** "
+        "O resumo acompanha os filtros e os cards ativos do detalhamento."
+    )
+    st.dataframe(
+        resumo_status,
+        use_container_width=True,
+        hide_index=True,
+        height=min(460, 38 + 35 * len(resumo_status)),
+        column_config={
+            "Situação (Siaki)": st.column_config.TextColumn(width="medium"),
+            "Status SAP": st.column_config.TextColumn(width="large"),
+            "Quantidade de OVs": st.column_config.NumberColumn(format="%d"),
+        },
+    )
+
 with st.expander("Regras utilizadas no indicador"):
     st.markdown("""
 - **SLA D+0:** pedido com data de atendimento preenchida no mesmo dia do pedido, com 0 dia em `Dif. Dias`.
