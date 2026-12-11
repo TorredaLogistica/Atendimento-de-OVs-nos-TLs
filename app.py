@@ -297,6 +297,13 @@ except Exception as erro:
     st.error(f"Erro no tratamento da base: {erro}")
     st.stop()
 
+c_status_sap = localizar_coluna(
+    df.columns,
+    ["Status SAP", "Status do SAP", "Status do pedido SAP", "Status pedido SAP",
+     "Situação SAP", "Descrição Status SAP", "Descrição do Status SAP", "Status_SAP"],
+    obrigatoria=False,
+)
+
 # Filtros comuns às duas visualizações.
 with st.sidebar:
     selecoes = {c_situacao_filtro: situacoes_selecionadas}
@@ -304,6 +311,17 @@ with st.sidebar:
         opcoes = lista_opcoes(df, coluna)
         if opcoes:
             selecoes[coluna] = st.multiselect(titulo, opcoes)
+    opcoes_status_sap = lista_opcoes(df, c_status_sap) if c_status_sap is not None else []
+    status_sap_selecionados = st.multiselect(
+        "Status SAP",
+        opcoes_status_sap,
+        key="filtro_status_sap",
+        placeholder="Selecione o Status SAP" if opcoes_status_sap else "Sem status disponíveis",
+        disabled=not opcoes_status_sap,
+        help="Sem seleção, todos os status SAP são considerados.",
+    )
+    if c_status_sap is not None:
+        selecoes[c_status_sap] = status_sap_selecionados
     st.caption(f"Fonte automática: {nome_arquivo}")
 base_filtrada = df.copy()
 if c_canal and canais_selecionados:
@@ -613,7 +631,12 @@ if card_ativo:
 
 ordem = ["No Prazo", "Em Atraso", "Faixa do Indicador", "Dias Úteis em Aberto", "Dias para Atendimento"]
 colunas_exibicao = [c for c in ["Doc. SD", "Denominação", "Cliente", "Canal", "Org. vendas", "Reg.", "Local", "Data ped.", "Data atend.", "Data exped.", "Nome", "Localidade", "CEP", "Data SIAKI", "Dif. Dias", "Situação"] if c in tabela_filtrada.columns] + ordem
+if c_status_sap is not None:
+    colunas_exibicao.append(c_status_sap)
 resultado = tabela_filtrada[colunas_exibicao].sort_values(["Em Atraso", "Dias Úteis em Aberto"], ascending=[False, False])
+
+if c_status_sap is not None and c_status_sap != "Status SAP":
+    resultado = resultado.rename(columns={c_status_sap: "Status SAP"})
 
 st.dataframe(
     resultado,
@@ -639,12 +662,6 @@ st.download_button(
 
 # Resumo do mesmo recorte exibido no detalhamento da Visão Diária.
 st.subheader("Status SAP x Status Siaki")
-c_status_sap = localizar_coluna(
-    tabela_filtrada.columns,
-    ["Status SAP", "Status do SAP", "Status do pedido SAP", "Status pedido SAP",
-     "Situação SAP", "Descrição Status SAP", "Descrição do Status SAP", "Status_SAP"],
-    obrigatoria=False,
-)
 if tabela_filtrada.empty:
     st.info("Nenhuma OV encontrada para os filtros selecionados.")
 elif c_status_sap is None:
@@ -681,6 +698,14 @@ else:
             "Status SAP": st.column_config.TextColumn(width="large"),
             "Quantidade de OVs": st.column_config.NumberColumn(format="%d"),
         },
+    )
+    st.download_button(
+        "⬇️ Extrair dados filtrados em Excel",
+        data=excel_para_download(resumo_status),
+        file_name=f"Status_SAP_x_Status_Siaki_{pd.Timestamp.today():%Y%m%d_%H%M}.xlsx",
+        mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        use_container_width=True,
+        key="download_status_sap_x_siaki",
     )
 
 with st.expander("Regras utilizadas no indicador"):
